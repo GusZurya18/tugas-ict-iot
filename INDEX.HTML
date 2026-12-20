@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AirGuard Bali - IoT Monitor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #eef3f1;
+      --surface: #ffffff;
+      --ink: #12302c;
+      --muted: #5c7470;
+      --line: #d5e0dd;
+      --accent: #0f766e;
+      --accent-soft: #d6efe9;
+    }
+    body[data-state="waspada"] { --accent: #b45309; --accent-soft: #fdebc8; }
+    body[data-state="bahaya"]  { --accent: #b91c1c; --accent-soft: #fcdada; }
+
+    html { font-family: "Figtree", system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--ink); transition: background-color .4s; }
+    .display { font-family: "Bricolage Grotesque", "Figtree", system-ui, sans-serif; letter-spacing: -0.02em; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
+    .hero { background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: 28px; transition: background-color .4s, border-color .4s; }
+    .track { background: #e4ece9; border-radius: 999px; height: 8px; overflow: hidden; }
+    .fill { height: 100%; width: 0; border-radius: 999px; background: var(--accent); transition: width .8s cubic-bezier(.2,.7,.2,1), background-color .4s; }
+    .live-dot { width: 8px; height: 8px; border-radius: 999px; background: #94a3a0; }
+    .live-dot.on { background: #16a34a; box-shadow: 0 0 0 0 rgba(22,163,74,.5); animation: ping 2s infinite; }
+    @keyframes ping { 70% { box-shadow: 0 0 0 8px rgba(22,163,74,0); } 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); } }
+    .tick { animation: tick .5s ease; }
+    @keyframes tick { from { opacity: .35; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-4 sm:p-8" data-state="aman">
+
+  <div class="max-w-4xl w-full mx-auto">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+      <div>
+        <h1 class="display text-3xl sm:text-4xl font-extrabold" style="color: var(--accent)">AirGuard Bali</h1>
+        <p class="text-sm sm:text-base mt-1" style="color: var(--muted)">Monitoring Kualitas Udara & Suhu Area Upacara / TPA</p>
+      </div>
+      <div class="flex items-center gap-2 text-sm" style="color: var(--muted)" role="status" aria-live="polite">
+        <span id="live-dot" class="live-dot"></span>
+        <span id="live-text">Menunggu data</span>
+      </div>
+    </header>
+
+    <!-- Status utama -->
+    <section class="hero p-6 sm:p-8 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5" aria-label="Status keamanan">
+      <div>
+        <p class="text-sm font-medium mb-2" style="color: var(--muted)">Status saat ini</p>
+        <div id="status-badge" class="w-fit px-4 py-2 rounded-full text-sm font-bold bg-slate-800 text-slate-300">
+          Menghubungkan...
+        </div>
+      </div>
+      <p id="status-hint" class="display text-xl sm:text-2xl font-bold sm:max-w-sm sm:text-right leading-snug">
+        Sedang mengambil data dari sensor.
+      </p>
+    </section>
+
+    <!-- 3 Kartu Utama -->
+    <main class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 mb-6">
+      <!-- Suhu -->
+      <div class="card p-6">
+        <p class="text-sm font-medium mb-3" style="color: var(--muted)">Suhu Udara</p>
+        <div class="flex items-baseline gap-2 mb-5">
+          <span id="val-suhu" class="display text-6xl font-extrabold">--</span>
+          <span class="text-xl" style="color: var(--muted)">°C</span>
+        </div>
+        <div class="track" aria-hidden="true"><div id="bar-suhu" class="fill"></div></div>
+        <div class="flex justify-between text-xs mt-2" style="color: var(--muted)"><span>0°C</span><span>50°C</span></div>
+      </div>
+
+      <!-- Kelembaban -->
+      <div class="card p-6">
+        <p class="text-sm font-medium mb-3" style="color: var(--muted)">Kelembaban</p>
+        <div class="flex items-baseline gap-2 mb-5">
+          <span id="val-lembab" class="display text-6xl font-extrabold">--</span>
+          <span class="text-xl" style="color: var(--muted)">%</span>
+        </div>
+        <div class="track" aria-hidden="true"><div id="bar-lembab" class="fill"></div></div>
+        <div class="flex justify-between text-xs mt-2" style="color: var(--muted)"><span>0%</span><span>100%</span></div>
+      </div>
+
+      <!-- Asap / Gas -->
+      <div class="card p-6">
+        <p class="text-sm font-medium mb-3" style="color: var(--muted)">Kadar Asap / Gas</p>
+        <div class="flex items-baseline gap-2 mb-5">
+          <span id="val-asap" class="display text-6xl font-extrabold">--</span>
+          <span class="text-xl" style="color: var(--muted)">%</span>
+        </div>
+        <div class="track" aria-hidden="true"><div id="bar-asap" class="fill"></div></div>
+        <div class="flex justify-between text-xs mt-2" style="color: var(--muted)"><span>0%</span><span>100%</span></div>
+      </div>
+    </main>
+
+    <!-- Info Bar -->
+    <div class="card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs sm:text-sm" style="color: var(--muted)">
+      <span>Sumber: Simulasi ESP32 (Wokwi) → Firebase</span>
+      <span>Update terakhir: <strong id="last-update" style="color: var(--ink)">--:--:--</strong></span>
+    </div>
+  </div>
+
+  <footer class="text-center text-xs mt-10" style="color: var(--muted)">
+    Proyek IoT Semester 1 • AirGuard Bali
+  </footer>
+
+  <script>
+    // GANTI dengan URL Realtime Database kamu + "/monitoring.json"
+ const FIREBASE_URL = "https://tugas-iot-ict-default-rtdb.asia-southeast1.firebasedatabase.app/monitoring.json";
+
+    // --- Tambahan tampilan (tidak mengubah data) ---
+    function setBar(id, value, max) {
+      const pct = Math.max(0, Math.min(100, (Number(value) / max) * 100));
+      document.getElementById(id).style.width = (isNaN(pct) ? 0 : pct) + "%";
+    }
+    function setLive(on, text) {
+      document.getElementById("live-dot").className = "live-dot" + (on ? " on" : "");
+      document.getElementById("live-text").textContent = text;
+    }
+    function animateValue(id, value) {
+      const el = document.getElementById(id);
+      if (el.textContent !== String(value)) {
+        el.textContent = value;
+        el.classList.remove("tick"); void el.offsetWidth; el.classList.add("tick");
+      }
+    }
+
+    async function ambilData() {
+      try {
+        const res = await fetch(FIREBASE_URL);
+        const data = await res.json();
+
+        if (!data) return;
+
+        animateValue("val-suhu", data.suhu);
+        animateValue("val-lembab", data.lembab);
+        animateValue("val-asap", data.asap);
+        document.getElementById("last-update").textContent = new Date().toLocaleTimeString("id-ID");
+
+        setBar("bar-suhu", data.suhu, 50);
+        setBar("bar-lembab", data.lembab, 100);
+        setBar("bar-asap", data.asap, 100);
+        setLive(true, "Terhubung, data langsung");
+
+        const badge = document.getElementById("status-badge");
+        const hint = document.getElementById("status-hint");
+        badge.textContent = data.status;
+
+        if (data.status.includes("BAHAYA")) {
+          badge.className = "w-fit px-4 py-2 rounded-full text-sm font-bold bg-red-600 text-white animate-pulse";
+          document.body.dataset.state = "bahaya";
+          hint.textContent = "Jauhi area ini dan segera hubungi petugas.";
+        } else if (data.status.includes("WASPADA")) {
+          badge.className = "w-fit px-4 py-2 rounded-full text-sm font-bold bg-amber-500 text-slate-950";
+          document.body.dataset.state = "waspada";
+          hint.textContent = "Ada kenaikan nilai sensor. Pantau terus dan siapkan pemadam.";
+        } else {
+          badge.className = "w-fit px-4 py-2 rounded-full text-sm font-bold bg-emerald-600 text-white";
+          document.body.dataset.state = "aman";
+          hint.textContent = "Kondisi normal. Tidak ada tindakan yang diperlukan.";
+        }
+      } catch (err) {
+        console.error("Gagal ambil data Firebase:", err);
+        setLive(false, "Terputus, mencoba lagi...");
+      }
+    }
+
+    ambilData();
+    setInterval(ambilData, 2000);
+  </script>
+</body>
+</html>
