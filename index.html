@@ -2,165 +2,315 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <!-- Agar tampilan responsif di layar HP maupun desktop -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AirGuard Bali - IoT Monitor</title>
 
-  <!-- Memuat Tailwind CSS via CDN untuk styling cepat -->
+  <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN untuk grafik garis real-time -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
-  <!-- Memuat Google Fonts: Bricolage Grotesque (judul/angka) & Figtree (teks biasa) -->
+  <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Figtree:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
 
   <style>
-    /* Variabel warna default (status AMAN = hijau teal) */
     :root {
-      --bg: #eef3f1;          /* Warna latar belakang halaman */
-      --surface: #ffffff;     /* Warna permukaan kartu */
-      --ink: #12302c;         /* Warna teks utama */
-      --muted: #5c7470;       /* Warna teks sekunder/redup */
-      --line: #d5e0dd;        /* Warna garis border */
-      --accent: #0f766e;      /* Warna aksen utama (hijau) */
-      --accent-soft: #d6efe9; /* Warna latar banner status */
+      --bg: #eef3f1;
+      --surface: #ffffff;
+      --ink: #12302c;
+      --muted: #5c7470;
+      --line: #d5e0dd;
+      --accent: #0f766e;
+      --accent-soft: #d6efe9;
     }
-
-    /* Ubah tema warna saat status WASPADA (kuning/amber) */
     body[data-state="waspada"] { --accent: #b45309; --accent-soft: #fdebc8; }
-    /* Ubah tema warna saat status BAHAYA (merah) */
     body[data-state="bahaya"]  { --accent: #b91c1c; --accent-soft: #fcdada; }
 
-    /* Pengaturan font dasar & transisi perubahan warna latar */
     html { font-family: "Figtree", system-ui, sans-serif; }
     body { background: var(--bg); color: var(--ink); transition: background-color .4s; }
-
-    /* Font khusus untuk judul & angka besar */
     .display { font-family: "Bricolage Grotesque", "Figtree", system-ui, sans-serif; letter-spacing: -0.02em; }
-
-    /* Gaya kartu data sensor (suhu, kelembaban, asap) */
+    .mono { font-family: "JetBrains Mono", monospace; }
     .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
-
-    /* Gaya banner status utama */
     .hero { background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: 28px; transition: background-color .4s, border-color .4s; }
-
-    /* Wadah dan isi progress bar sensor */
     .track { background: #e4ece9; border-radius: 999px; height: 8px; overflow: hidden; }
     .fill { height: 100%; width: 0; border-radius: 999px; background: var(--accent); transition: width .8s cubic-bezier(.2,.7,.2,1), background-color .4s; }
 
-    /* Titik indikator koneksi live & animasi denyut (ping) */
+    /* Efek Pulse Glow Merah saat status BAHAYA */
+    body[data-state="bahaya"]::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      box-shadow: inset 0 0 60px rgba(185, 28, 28, 0.35);
+      animation: dangerPulse 1.5s infinite;
+      z-index: 50;
+    }
+    @keyframes dangerPulse {
+      0%, 100% { opacity: 0.4; }
+      50% { opacity: 1; }
+    }
+
+    /* Indikator Live Dot */
     .live-dot { width: 8px; height: 8px; border-radius: 999px; background: #94a3a0; }
     .live-dot.on { background: #16a34a; box-shadow: 0 0 0 0 rgba(22,163,74,.5); animation: ping 2s infinite; }
     @keyframes ping { 70% { box-shadow: 0 0 0 8px rgba(22,163,74,0); } 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); } }
 
-    /* Animasi kecil saat angka sensor berubah */
-    .tick { animation: tick .5s ease; }
+    .tick { animation: tick .45s ease; }
     @keyframes tick { from { opacity: .35; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-    /* Garis fokus untuk aksesibilitas navigasi keyboard */
-    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
-
-    /* Nonaktifkan animasi jika pengguna mengaktifkan mode hemat gerak */
-    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+    /* Jarum Gauge SVG */
+    #gauge-needle {
+      transform-origin: 100px 100px;
+      transition: transform 0.8s cubic-bezier(.2,.7,.2,1);
+    }
   </style>
 </head>
-
-<!-- data-state="aman" menjadi nilai awal tema warna sebelum data masuk -->
 <body class="min-h-screen flex flex-col justify-between p-4 sm:p-8" data-state="aman">
 
-  <div class="max-w-4xl w-full mx-auto">
-    <!-- Header: Judul aplikasi & indikator status koneksi live -->
-    <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+  <div class="max-w-5xl w-full mx-auto">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
       <div>
         <h1 class="display text-3xl sm:text-4xl font-extrabold" style="color: var(--accent)">AirGuard Bali</h1>
         <p class="text-sm sm:text-base mt-1" style="color: var(--muted)">Monitoring Kualitas Udara & Suhu Area Upacara / TPA</p>
       </div>
-      <!-- Indikator status koneksi ke Firebase -->
-      <div class="flex items-center gap-2 text-sm" style="color: var(--muted)" role="status" aria-live="polite">
-        <span id="live-dot" class="live-dot"></span>
-        <span id="live-text">Menunggu data</span>
+      <div class="flex items-center gap-3">
+        <!-- Tombol Toggle Suara Alarm -->
+        <button id="btn-sound" class="px-3 py-1.5 rounded-full text-xs font-semibold border transition hover:opacity-80 flex items-center gap-1.5" style="background: var(--surface); border-color: var(--line); color: var(--ink)">
+          <span id="sound-icon">🔇</span> <span id="sound-text">Alarm Off</span>
+        </button>
+        <div class="flex items-center gap-2 text-sm" style="color: var(--muted)" role="status" aria-live="polite">
+          <span id="live-dot" class="live-dot"></span>
+          <span id="live-text">Menunggu data</span>
+        </div>
       </div>
     </header>
 
-    <!-- Banner Status Utama: Menampilkan badge AMAN/WASPADA/BAHAYA & pesan saran -->
-    <section class="hero p-6 sm:p-8 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5" aria-label="Status keamanan">
+    <!-- Banner Status Utama -->
+    <section class="hero p-6 sm:p-8 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
       <div>
         <p class="text-sm font-medium mb-2" style="color: var(--muted)">Status saat ini</p>
         <div id="status-badge" class="w-fit px-4 py-2 rounded-full text-sm font-bold bg-slate-800 text-slate-300">
           Menghubungkan...
         </div>
       </div>
-      <!-- Teks saran tindakan sesuai kondisi udara -->
-      <p id="status-hint" class="display text-xl sm:text-2xl font-bold sm:max-w-sm sm:text-right leading-snug">
+      <p id="status-hint" class="display text-xl sm:text-2xl font-bold sm:max-w-md sm:text-right leading-snug">
         Sedang mengambil data dari sensor.
       </p>
     </section>
 
-    <!-- Grid 3 Kartu Utama Data Sensor -->
+    <!-- Grid 3 Kartu Utama (Suhu, Kelembaban, Gauge Asap) -->
     <main class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 mb-6">
-      <!-- Kartu 1: Suhu Udara (skala 0–50 °C) -->
-      <div class="card p-6">
-        <p class="text-sm font-medium mb-3" style="color: var(--muted)">Suhu Udara</p>
+      <!-- Suhu -->
+      <div class="card p-6 flex flex-col justify-between">
+        <p class="text-sm font-medium mb-2" style="color: var(--muted)">Suhu Udara</p>
         <div class="flex items-baseline gap-2 mb-5">
           <span id="val-suhu" class="display text-6xl font-extrabold">--</span>
           <span class="text-xl" style="color: var(--muted)">°C</span>
         </div>
-        <div class="track" aria-hidden="true"><div id="bar-suhu" class="fill"></div></div>
-        <div class="flex justify-between text-xs mt-2" style="color: var(--muted)"><span>0°C</span><span>50°C</span></div>
+        <div>
+          <div class="track"><div id="bar-suhu" class="fill"></div></div>
+          <div class="flex justify-between text-xs mt-2" style="color: var(--muted)"><span>0°C</span><span>50°C</span></div>
+        </div>
       </div>
 
-      <!-- Kartu 2: Kelembaban (skala 0–100 %) -->
-      <div class="card p-6">
-        <p class="text-sm font-medium mb-3" style="color: var(--muted)">Kelembaban</p>
+      <!-- Kelembaban -->
+      <div class="card p-6 flex flex-col justify-between">
+        <p class="text-sm font-medium mb-2" style="color: var(--muted)">Kelembaban</p>
         <div class="flex items-baseline gap-2 mb-5">
           <span id="val-lembab" class="display text-6xl font-extrabold">--</span>
           <span class="text-xl" style="color: var(--muted)">%</span>
         </div>
-        <div class="track" aria-hidden="true"><div id="bar-lembab" class="fill"></div></div>
-        <div class="flex justify-between text-xs mt-2" style="color: var(--muted)"><span>0%</span><span>100%</span></div>
+        <div>
+          <div class="track"><div id="bar-lembab" class="fill"></div></div>
+          <div class="flex justify-between text-xs mt-2" style="color: var(--muted)"><span>0%</span><span>100%</span></div>
+        </div>
       </div>
 
-      <!-- Kartu 3: Kadar Asap / Gas (skala 0–100 %) -->
-      <div class="card p-6">
-        <p class="text-sm font-medium mb-3" style="color: var(--muted)">Kadar Asap / Gas</p>
-        <div class="flex items-baseline gap-2 mb-5">
-          <span id="val-asap" class="display text-6xl font-extrabold">--</span>
-          <span class="text-xl" style="color: var(--muted)">%</span>
+      <!-- Gauge Kadar Asap / Gas -->
+      <div class="card p-6 flex flex-col items-center justify-between">
+        <p class="text-sm font-medium w-full text-left" style="color: var(--muted)">Kadar Asap / Gas</p>
+        <div class="relative w-48 h-28 flex items-end justify-center mt-1">
+          <svg viewBox="0 0 200 110" class="w-full h-full overflow-visible">
+            <!-- Busur Hijau (0-40%) -->
+            <path d="M 20 100 A 80 80 0 0 1 75 24" fill="none" stroke="#16a34a" stroke-width="14" stroke-linecap="round" opacity="0.25"/>
+            <!-- Busur Kuning (40-70%) -->
+            <path d="M 75 24 A 80 80 0 0 1 147 36" fill="none" stroke="#d97706" stroke-width="14" stroke-linecap="round" opacity="0.25"/>
+            <!-- Busur Merah (70-100%) -->
+            <path d="M 147 36 A 80 80 0 0 1 180 100" fill="none" stroke="#dc2626" stroke-width="14" stroke-linecap="round" opacity="0.25"/>
+            <!-- Jarum -->
+            <g id="gauge-needle" style="transform: rotate(-90deg);">
+              <line x1="100" y1="100" x2="100" y2="30" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>
+              <circle cx="100" cy="100" r="7" fill="var(--ink)"/>
+            </g>
+          </svg>
         </div>
-        <div class="track" aria-hidden="true"><div id="bar-asap" class="fill"></div></div>
-        <div class="flex justify-between text-xs mt-2" style="color: var(--muted)"><span>0%</span><span>100%</span></div>
+        <div class="flex items-baseline gap-1 mt-1">
+          <span id="val-asap" class="display text-4xl font-extrabold">--</span>
+          <span class="text-base" style="color: var(--muted)">%</span>
+        </div>
       </div>
     </main>
 
-    <!-- Info Bar: Sumber data & waktu pembaruan terakhir -->
+    <!-- 3 Kartu Rekomendasi Konteks Bali -->
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+      <div class="card p-4 flex items-start gap-3">
+        <span id="rec-icon-1" class="text-2xl">🌿</span>
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider" style="color: var(--muted)">Aktivitas Luar</p>
+          <p id="rec-text-1" class="text-sm font-medium mt-0.5">Menunggu data sensor...</p>
+        </div>
+      </div>
+      <div class="card p-4 flex items-start gap-3">
+        <span id="rec-icon-2" class="text-2xl">😷</span>
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider" style="color: var(--muted)">Penggunaan Masker</p>
+          <p id="rec-text-2" class="text-sm font-medium mt-0.5">Menunggu data sensor...</p>
+        </div>
+      </div>
+      <div class="card p-4 flex items-start gap-3">
+        <span id="rec-icon-3" class="text-2xl">🪟</span>
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider" style="color: var(--muted)">Ventilasi Rumah</p>
+          <p id="rec-text-3" class="text-sm font-medium mt-0.5">Menunggu data sensor...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Grafik Live & Twin OLED -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+      <!-- Grafik Garis Real-Time (Chart.js) -->
+      <div class="card p-6 lg:col-span-2">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="display font-bold text-lg">Tren Real-Time (15 Pembacaan Terakhir)</h2>
+          <span class="text-xs px-2 py-1 rounded-md" style="background: var(--bg); color: var(--muted)">Suhu & Asap</span>
+        </div>
+        <div class="relative h-52 w-full">
+          <canvas id="liveChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Twin OLED SSD1306 Preview -->
+      <div class="card p-6 flex flex-col justify-between">
+        <div>
+          <h2 class="display font-bold text-lg mb-1">Twin OLED (SSD1306)</h2>
+          <p class="text-xs mb-4" style="color: var(--muted)">Cerminan langsung layar alat di Wokwi</p>
+        </div>
+        <div class="bg-[#05080f] border-4 border-slate-800 rounded-xl p-4 shadow-inner">
+          <div class="mono text-[#38bdf8] text-xs sm:text-sm leading-relaxed tracking-wide">
+            <div class="text-[#fde047] border-b border-sky-900/60 pb-1 mb-2 text-center font-bold">== MONITOR UDARA ==</div>
+            <div>Suhu   : <span id="oled-suhu">--</span> C</div>
+            <div>Lembab : <span id="oled-lembab">--</span> %</div>
+            <div>Asap   : <span id="oled-asap">--</span> %</div>
+            <div class="mt-1">Status : <span id="oled-status" class="font-bold">---</span></div>
+          </div>
+        </div>
+        <p class="text-[11px] mt-3 text-center" style="color: var(--muted)">Sinkron via Firebase Realtime DB</p>
+      </div>
+    </section>
+
+    <!-- Info Bar -->
     <div class="card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs sm:text-sm" style="color: var(--muted)">
       <span>Sumber: Simulasi ESP32 (Wokwi) → Firebase</span>
       <span>Update terakhir: <strong id="last-update" style="color: var(--ink)">--:--:--</strong></span>
     </div>
   </div>
 
-  <!-- Footer -->
   <footer class="text-center text-xs mt-10" style="color: var(--muted)">
     Proyek IoT Semester 1 • AirGuard Bali
   </footer>
 
   <script>
-    // URL REST API Firebase Realtime Database (node monitoring dalam format JSON)
     const FIREBASE_URL = "https://tugas-iot-ict-default-rtdb.asia-southeast1.firebasedatabase.app/monitoring.json";
 
-    // Fungsi untuk mengatur lebar progress bar sesuai persentase (0–100%)
+    // --- Pengaturan Alarm Suara (Web Audio API) ---
+    let soundEnabled = false;
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    document.getElementById("btn-sound").addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      document.getElementById("sound-icon").textContent = soundEnabled ? "🔊" : "🔇";
+      document.getElementById("sound-text").textContent = soundEnabled ? "Alarm On" : "Alarm Off";
+      if (soundEnabled && audioCtx.state === "suspended") audioCtx.resume();
+    });
+
+    function playBeep() {
+      if (!soundEnabled) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 880;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      setTimeout(() => osc.stop(), 180);
+    }
+
+    // --- Inisialisasi Grafik Live (Chart.js) ---
+    const ctx = document.getElementById("liveChart").getContext("2d");
+    const liveChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "Asap (%)",
+            data: [],
+            borderColor: "#dc2626",
+            backgroundColor: "rgba(220, 38, 38, 0.1)",
+            tension: 0.35,
+            fill: true,
+            borderWidth: 2
+          },
+          {
+            label: "Suhu (°C)",
+            data: [],
+            borderColor: "#0f766e",
+            backgroundColor: "transparent",
+            tension: 0.35,
+            borderWidth: 2
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 400 },
+        scales: {
+          y: { beginAtZero: true, max: 100 }
+        }
+      }
+    });
+
+    function updateChart(label, asap, suhu) {
+      liveChart.data.labels.push(label);
+      liveChart.data.datasets[0].data.push(asap);
+      liveChart.data.datasets[1].data.push(suhu);
+      if (liveChart.data.labels.length > 15) {
+        liveChart.data.labels.shift();
+        liveChart.data.datasets[0].data.shift();
+        liveChart.data.datasets[1].data.shift();
+      }
+      liveChart.update();
+    }
+
+    // --- Helper UI ---
     function setBar(id, value, max) {
       const pct = Math.max(0, Math.min(100, (Number(value) / max) * 100));
       document.getElementById(id).style.width = (isNaN(pct) ? 0 : pct) + "%";
     }
-
-    // Fungsi untuk mengubah status titik hijau & teks koneksi live
+    function setGauge(value) {
+      const clamped = Math.max(0, Math.min(100, Number(value) || 0));
+      const deg = -90 + (clamped / 100) * 180;
+      document.getElementById("gauge-needle").style.transform = `rotate(${deg}deg)`;
+    }
     function setLive(on, text) {
       document.getElementById("live-dot").className = "live-dot" + (on ? " on" : "");
       document.getElementById("live-text").textContent = text;
     }
-
-    // Fungsi untuk memperbarui angka sensor disertai animasi 'tick' jika nilainya berubah
     function animateValue(id, value) {
       const el = document.getElementById(id);
       if (el.textContent !== String(value)) {
@@ -169,57 +319,81 @@
       }
     }
 
-    // Fungsi utama untuk mengambil data terbaru dari Firebase secara asynchronous
+    function updateRecommendations(status) {
+      const t1 = document.getElementById("rec-text-1"), i1 = document.getElementById("rec-icon-1");
+      const t2 = document.getElementById("rec-text-2"), i2 = document.getElementById("rec-icon-2");
+      const t3 = document.getElementById("rec-text-3"), i3 = document.getElementById("rec-icon-3");
+
+      if (status.includes("BAHAYA")) {
+        i1.textContent = "⛔"; t1.textContent = "Hindari aktivitas di luar ruangan.";
+        i2.textContent = "😷"; t2.textContent = "Wajib pakai masker medis/KN95.";
+        i3.textContent = "🚪"; t3.textContent = "Tutup rapat pintu dan jendela.";
+      } else if (status.includes("WASPADA")) {
+        i1.textContent = "⚠️"; t1.textContent = "Batasi olahraga/sembahyang outdoor lama.";
+        i2.textContent = "😷"; t2.textContent = "Disarankan memakai masker di area asap.";
+        i3.textContent = "🪟"; t3.textContent = "Kurangi bukaan jendela menghadap asap.";
+      } else {
+        i1.textContent = "🌿"; t1.textContent = "Aman untuk olahraga & aktivitas outdoor.";
+        i2.textContent = "😊"; t2.textContent = "Tidak wajib masker di area terbuka.";
+        i3.textContent = "🌬️"; t3.textContent = "Buka jendela untuk sirkulasi udara segar.";
+      }
+    }
+
+    // --- Fetch Data Utama ---
     async function ambilData() {
       try {
-        // Kirim HTTP GET request ke Firebase dan ubah respons menjadi objek JSON
         const res = await fetch(FIREBASE_URL);
         const data = await res.json();
-
-        // Hentikan fungsi jika data di Firebase masih kosong
         if (!data) return;
 
-        // Perbarui angka suhu, kelembaban, asap, dan jam update terakhir
+        const nowTime = new Date().toLocaleTimeString("id-ID");
+
+        // Update angka utama
         animateValue("val-suhu", data.suhu);
         animateValue("val-lembab", data.lembab);
         animateValue("val-asap", data.asap);
-        document.getElementById("last-update").textContent = new Date().toLocaleTimeString("id-ID");
+        document.getElementById("last-update").textContent = nowTime;
 
-        // Perbarui panjang ketiga progress bar berdasarkan batas maksimalnya
+        // Update bar, gauge, dan grafik
         setBar("bar-suhu", data.suhu, 50);
         setBar("bar-lembab", data.lembab, 100);
-        setBar("bar-asap", data.asap, 100);
+        setGauge(data.asap);
+        updateChart(nowTime, Number(data.asap), Number(data.suhu));
+
+        // Update Twin OLED Preview
+        document.getElementById("oled-suhu").textContent = Number(data.suhu).toFixed(1);
+        document.getElementById("oled-lembab").textContent = Number(data.lembab).toFixed(1);
+        document.getElementById("oled-asap").textContent = data.asap;
+        document.getElementById("oled-status").textContent = data.status;
+
         setLive(true, "Terhubung, data langsung");
 
-        // Ambil elemen badge status dan teks saran tindakan
         const badge = document.getElementById("status-badge");
         const hint = document.getElementById("status-hint");
         badge.textContent = data.status;
+        updateRecommendations(data.status);
 
-        // Sesuaikan warna badge, tema halaman (data-state), dan pesan saran berdasarkan status
         if (data.status.includes("BAHAYA")) {
           badge.className = "w-fit px-4 py-2 rounded-full text-sm font-bold bg-red-600 text-white animate-pulse";
           document.body.dataset.state = "bahaya";
-          hint.textContent = "Jauhi area ini dan segera hubungi petugas.";
+          hint.textContent = "Asap pekat terdeteksi! Jauhi area ini dan segera hubungi petugas.";
+          playBeep();
         } else if (data.status.includes("WASPADA")) {
           badge.className = "w-fit px-4 py-2 rounded-full text-sm font-bold bg-amber-500 text-slate-950";
           document.body.dataset.state = "waspada";
-          hint.textContent = "Ada kenaikan nilai sensor. Pantau terus dan siapkan pemadam.";
+          hint.textContent = "Ada kenaikan kadar asap. Pantau terus kondisi sekitar.";
         } else {
           badge.className = "w-fit px-4 py-2 rounded-full text-sm font-bold bg-emerald-600 text-white";
           document.body.dataset.state = "aman";
-          hint.textContent = "Kondisi normal. Tidak ada tindakan yang diperlukan.";
+          hint.textContent = "Kondisi udara normal dan aman untuk beraktivitas.";
         }
       } catch (err) {
-        // Jika gagal mengambil data (misal internet putus), tampilkan error di console & status terputus
         console.error("Gagal ambil data Firebase:", err);
         setLive(false, "Terputus, mencoba lagi...");
       }
     }
 
-    // Jalankan pengambilan data pertama kali saat halaman dibuka
     ambilData();
-    // Ulangi pengambilan data otomatis setiap 2 detik (2000 milidetik)
     setInterval(ambilData, 2000);
   </script>
 </body>
