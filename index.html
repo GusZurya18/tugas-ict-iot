@@ -48,6 +48,9 @@ body[data-state="bahaya"]::after{content:"";position:fixed;inset:0;pointer-event
     <p class="text-sm sm:text-base mt-1" style="color:var(--muted)">Monitoring Kualitas Udara 3D & Suhu Area Upacara / TPA</p>
   </div>
   <div class="flex items-center gap-3">
+    <button id="btn-notif" class="px-3 py-1.5 rounded-full text-xs font-semibold border hover:opacity-80 flex items-center gap-1.5" style="background:var(--surface);border-color:var(--line)">
+      <span id="notif-icon">🔕</span> <span id="notif-text">Notifikasi Off</span>
+    </button>
     <button id="btn-sound" class="px-3 py-1.5 rounded-full text-xs font-semibold border hover:opacity-80 flex items-center gap-1.5" style="background:var(--surface);border-color:var(--line)">
       <span id="sound-icon">🔇</span> <span id="sound-text">Alarm Off</span>
     </button>
@@ -66,6 +69,10 @@ body[data-state="bahaya"]::after{content:"";position:fixed;inset:0;pointer-event
       <button id="btn-mode-tpa" class="seg">Area TPA</button>
     </div>
     <p class="glass absolute bottom-3 left-3 z-10 px-3 py-1 rounded-full text-[11px]" style="color:var(--muted)">Geser untuk memutar • Scroll untuk zoom</p>
+    <div class="glass absolute bottom-3 right-3 z-10 flex items-center gap-1 pl-3 pr-1 py-1 rounded-full text-[11px]" style="color:var(--muted)">
+      <span id="tod-chip">☀️ Siang</span>
+      <button id="btn-reset-cam" title="Reset kamera" aria-label="Reset kamera" class="w-8 h-8 rounded-full text-lg font-bold hover:bg-white/80" style="color:var(--ink)">↺</button>
+    </div>
   </div>
 </section>
 
@@ -126,6 +133,18 @@ body[data-state="bahaya"]::after{content:"";position:fixed;inset:0;pointer-event
     </div>
     <p class="text-[11px] mt-3 text-center" style="color:var(--muted)">Sinkron via Firebase Realtime DB</p>
   </div>
+</section>
+
+<section class="card p-6 mb-6" aria-label="Log kejadian">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+    <div>
+      <h2 class="display font-bold text-lg">Log Kejadian</h2>
+      <p class="text-xs" style="color:var(--muted)">Tercatat otomatis setiap status berubah • <span id="log-count">0 kejadian</span></p>
+    </div>
+    <button id="btn-csv" disabled class="w-fit px-4 py-2 rounded-full text-sm font-bold text-white disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90" style="background:var(--accent)">Download CSV</button>
+  </div>
+  <p id="log-empty" class="text-sm py-6 text-center rounded-xl" style="background:var(--bg);color:var(--muted)">Belum ada kejadian. Log akan terisi saat data pertama masuk.</p>
+  <ul id="event-log" class="space-y-2 max-h-60 overflow-y-auto"></ul>
 </section>
 
 <div class="card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs sm:text-sm" style="color:var(--muted)">
@@ -332,11 +351,12 @@ function setMode(m) {
 }
 btnSetra.onclick = () => setMode("setra"); btnTpa.onclick = () => setMode("tpa");
 
+const isNight = () => { const h = new Date().getHours(); return h < 6 || h >= 18; };
 function update3DEnvironment(status) {
   currentStatus = status;
-  const k = status.includes("BAHAYA") ? "b" : status.includes("WASPADA") ? "w" : "a";
+  const k = status.includes("BAHAYA") ? "b" : status.includes("WASPADA") ? "w" : (isNight() ? "n" : "a");
   if (k === lastKey) return; lastKey = k;
-  const S = { b: ["#2a0a0a", "#8a2a1f", 0xef4444, .35, .4], w: ["#f2b85a", "#fdecc0", 0xf59e0b, .75, .8], a: ["#6ab7f5", "#dff1fd", 0x16a34a, 1, .7] }[k];
+  const S = { b: ["#2a0a0a", "#8a2a1f", 0xef4444, .35, .4], w: ["#f2b85a", "#fdecc0", 0xf59e0b, .75, .8], a: ["#6ab7f5", "#dff1fd", 0x16a34a, 1, .7], n: ["#0a1230", "#2a3a6b", 0x16a34a, .18, .3] }[k];
   setSky(S[0], S[1]); sun.intensity = S[3]; hemi.intensity = S[4];
   beaconMat.color.setHex(S[2]); beaconMat.emissive.setHex(S[2]); beaconLight.color.setHex(S[2]);
   scene.fog.near = k === "b" ? 8 : 20; scene.fog.far = k === "b" ? 26 : 48;
@@ -401,6 +421,89 @@ function updateChart(label, asap, suhu) {
   liveChart.update();
 }
 
+// ===== 3b. RESET KAMERA & SIANG/MALAM =====
+const camHome = { pos: camera.position.clone(), target: controls.target.clone() };
+document.getElementById("btn-reset-cam").onclick = () => {
+  const from = camera.position.clone(), fromT = controls.target.clone(), t0 = performance.now();
+  controls.autoRotate = false; clearTimeout(idleTimer);
+  (function step(now) {
+    const k = Math.min(1, (now - t0) / 600), e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(from, camHome.pos, e);
+    controls.target.lerpVectors(fromT, camHome.target, e);
+    if (k < 1) requestAnimationFrame(step); else idleTimer = setTimeout(() => controls.autoRotate = true, 4000);
+  })(t0);
+};
+function updateTOD() {
+  document.getElementById("tod-chip").textContent = isNight() ? "🌙 Malam" : "☀️ Siang";
+  update3DEnvironment(currentStatus);
+}
+updateTOD(); setInterval(updateTOD, 60000);
+
+// ===== 3c. LOG KEJADIAN + EKSPOR CSV =====
+let events = []; let lastLogged = null;
+try { events = JSON.parse(localStorage.getItem("airguard-events") || "[]"); } catch (e) { events = []; }
+const LOG_COL = { BAHAYA: "#dc2626", WASPADA: "#d97706", AMAN: "#16a34a" };
+const jenis = s => String(s).includes("BAHAYA") ? "BAHAYA" : String(s).includes("WASPADA") ? "WASPADA" : "AMAN";
+
+function renderLog() {
+  const ul = document.getElementById("event-log"); ul.textContent = "";
+  events.forEach(e => {
+    const li = document.createElement("li");
+    li.className = "flex items-start gap-3 px-3 py-2 rounded-xl text-sm"; li.style.background = "var(--bg)";
+    const dot = document.createElement("span"); dot.className = "mt-1.5 w-2 h-2 rounded-full shrink-0"; dot.style.background = LOG_COL[jenis(e.status)];
+    const t = document.createElement("span"); t.className = "mono text-xs mt-0.5 shrink-0"; t.style.color = "var(--muted)"; t.textContent = e.jam;
+    const m = document.createElement("span"); m.textContent = "— " + e.ket;
+    li.append(dot, t, m); ul.appendChild(li);
+  });
+  document.getElementById("log-count").textContent = events.length + " kejadian";
+  document.getElementById("log-empty").classList.toggle("hidden", events.length > 0);
+  document.getElementById("btn-csv").disabled = !events.length;
+}
+function catatStatus(d) {
+  if (d.status === lastLogged) return;
+  const awal = lastLogged === null; lastLogged = d.status;
+  const now = new Date();
+  const ket = awal ? `Sistem terhubung, status awal ${d.status} (Asap ${d.asap}%)` : `Status berubah ke ${d.status} (Asap ${d.asap}%)`;
+  events.unshift({ iso: now.toLocaleString("sv-SE"), jam: now.toLocaleTimeString("id-ID"), status: d.status, suhu: d.suhu, lembab: d.lembab, asap: d.asap, ket });
+  if (events.length > 500) events.pop();
+  try { localStorage.setItem("airguard-events", JSON.stringify(events)); } catch (e) {}
+  renderLog();
+  if (jenis(d.status) === "BAHAYA") kirimNotif(d);
+}
+document.getElementById("btn-csv").onclick = () => {
+  const rows = [["waktu", "status", "suhu_c", "lembab_persen", "asap_persen", "keterangan"]]
+    .concat(events.slice().reverse().map(e => [e.iso, e.status, e.suhu, e.lembab, e.asap, e.ket]));
+  const csv = "\ufeff" + rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = "airguard-log-" + new Date().toISOString().slice(0, 10) + ".csv";
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+renderLog();
+
+// ===== 3d. NOTIFIKASI BROWSER =====
+let notifOn = false;
+const btnNotif = document.getElementById("btn-notif");
+function renderNotifBtn(msg) {
+  document.getElementById("notif-icon").textContent = notifOn ? "🔔" : "🔕";
+  document.getElementById("notif-text").textContent = msg || (notifOn ? "Notifikasi On" : "Notifikasi Off");
+}
+btnNotif.onclick = async () => {
+  if (!("Notification" in window)) return renderNotifBtn("Tidak didukung");
+  if (notifOn) { notifOn = false; return renderNotifBtn(); }
+  let perm = Notification.permission;
+  if (perm === "default") perm = await Notification.requestPermission();
+  if (perm === "granted") { notifOn = true; renderNotifBtn(); }
+  else renderNotifBtn("Diblokir browser");
+};
+function kirimNotif(d) {
+  if (!notifOn || Notification.permission !== "granted" || !document.hidden) return;
+  const n = new Notification("🚨 AirGuard Bali: " + d.status, {
+    body: `Asap ${d.asap}% • Suhu ${d.suhu}°C. Segera cek area.`, tag: "airguard-bahaya", requireInteraction: true
+  });
+  n.onclick = () => { window.focus(); n.close(); };
+}
+
 // ===== 4. UI & FIREBASE =====
 function setBar(id, v, max) { const p = Math.max(0, Math.min(100, Number(v) / max * 100)); document.getElementById(id).style.width = (isNaN(p) ? 0 : p) + "%"; }
 function setGauge(v) { const c = Math.max(0, Math.min(100, Number(v) || 0)); document.getElementById("gauge-needle").style.transform = `rotate(${-90 + c / 100 * 180}deg)`; }
@@ -435,6 +538,7 @@ async function ambilData() {
     setGauge(data.asap);
     updateChart(nowTime, Number(data.asap), Number(data.suhu));
     update3DEnvironment(data.status);
+    catatStatus(data);
 
     document.getElementById("oled-suhu").textContent = Number(data.suhu).toFixed(1);
     document.getElementById("oled-lembab").textContent = Number(data.lembab).toFixed(1);
