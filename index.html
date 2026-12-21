@@ -1,400 +1,472 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AirGuard Bali - IoT Monitor</title>
-
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Chart.js CDN untuk grafik garis real-time -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-  <!-- Google Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Figtree:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-
-  <style>
-    :root {
-      --bg: #eef3f1;
-      --surface: #ffffff;
-      --ink: #12302c;
-      --muted: #5c7470;
-      --line: #d5e0dd;
-      --accent: #0f766e;
-      --accent-soft: #d6efe9;
-    }
-    body[data-state="waspada"] { --accent: #b45309; --accent-soft: #fdebc8; }
-    body[data-state="bahaya"]  { --accent: #b91c1c; --accent-soft: #fcdada; }
-
-    html { font-family: "Figtree", system-ui, sans-serif; }
-    body { background: var(--bg); color: var(--ink); transition: background-color .4s; }
-    .display { font-family: "Bricolage Grotesque", "Figtree", system-ui, sans-serif; letter-spacing: -0.02em; }
-    .mono { font-family: "JetBrains Mono", monospace; }
-    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
-    .hero { background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: 28px; transition: background-color .4s, border-color .4s; }
-    .track { background: #e4ece9; border-radius: 999px; height: 8px; overflow: hidden; }
-    .fill { height: 100%; width: 0; border-radius: 999px; background: var(--accent); transition: width .8s cubic-bezier(.2,.7,.2,1), background-color .4s; }
-
-    /* Efek Pulse Glow Merah saat status BAHAYA */
-    body[data-state="bahaya"]::after {
-      content: "";
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      box-shadow: inset 0 0 60px rgba(185, 28, 28, 0.35);
-      animation: dangerPulse 1.5s infinite;
-      z-index: 50;
-    }
-    @keyframes dangerPulse {
-      0%, 100% { opacity: 0.4; }
-      50% { opacity: 1; }
-    }
-
-    /* Indikator Live Dot */
-    .live-dot { width: 8px; height: 8px; border-radius: 999px; background: #94a3a0; }
-    .live-dot.on { background: #16a34a; box-shadow: 0 0 0 0 rgba(22,163,74,.5); animation: ping 2s infinite; }
-    @keyframes ping { 70% { box-shadow: 0 0 0 8px rgba(22,163,74,0); } 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); } }
-
-    .tick { animation: tick .45s ease; }
-    @keyframes tick { from { opacity: .35; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-
-    /* Jarum Gauge SVG */
-    #gauge-needle {
-      transform-origin: 100px 100px;
-      transition: transform 0.8s cubic-bezier(.2,.7,.2,1);
-    }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AirGuard Bali - 3D IoT Monitor</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Figtree:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<style>
+:root{--bg:#eef3f1;--surface:#fff;--ink:#12302c;--muted:#5c7470;--line:#d5e0dd;--accent:#0f766e;--accent-soft:#d6efe9}
+body[data-state="waspada"]{--accent:#b45309;--accent-soft:#fdebc8}
+body[data-state="bahaya"]{--accent:#b91c1c;--accent-soft:#fcdada}
+html{font-family:"Figtree",system-ui,sans-serif}
+body{background:var(--bg);color:var(--ink);transition:background-color .4s}
+.display{font-family:"Bricolage Grotesque","Figtree",system-ui,sans-serif;letter-spacing:-.02em}
+.mono{font-family:"JetBrains Mono",monospace}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:20px}
+.hero{background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 25%,transparent);border-radius:28px;transition:background-color .4s,border-color .4s}
+.track{background:#e4ece9;border-radius:999px;height:8px;overflow:hidden}
+.fill{height:100%;width:0;border-radius:999px;background:var(--accent);transition:width .8s cubic-bezier(.2,.7,.2,1),background-color .4s}
+body[data-state="bahaya"]::after{content:"";position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 60px rgba(185,28,28,.35);animation:dp 1.5s infinite;z-index:50}
+@keyframes dp{0%,100%{opacity:.4}50%{opacity:1}}
+.live-dot{width:8px;height:8px;border-radius:999px;background:#94a3a0}
+.live-dot.on{background:#16a34a;animation:ping 2s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 8px rgba(22,163,74,0)}0%{box-shadow:0 0 0 0 rgba(22,163,74,.5)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}
+.tick{animation:tick .45s ease}
+@keyframes tick{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}
+#gauge-needle{transform-origin:100px 100px;transition:transform .8s cubic-bezier(.2,.7,.2,1)}
+#scene-container canvas{display:block;width:100%!important;height:100%!important}
+.glass{background:rgba(255,255,255,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.6)}
+.seg{padding:6px 14px;border-radius:999px;font-size:12px;font-weight:700;color:#3b4f4b;transition:.2s}
+.seg.on{background:#0f766e;color:#fff}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:8px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
 </head>
 <body class="min-h-screen flex flex-col justify-between p-4 sm:p-8" data-state="aman">
+<div class="max-w-5xl w-full mx-auto">
 
-  <div class="max-w-5xl w-full mx-auto">
-    <!-- Header -->
-    <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-      <div>
-        <h1 class="display text-3xl sm:text-4xl font-extrabold" style="color: var(--accent)">AirGuard Bali</h1>
-        <p class="text-sm sm:text-base mt-1" style="color: var(--muted)">Monitoring Kualitas Udara & Suhu Area Upacara / TPA</p>
-      </div>
-      <div class="flex items-center gap-3">
-        <!-- Tombol Toggle Suara Alarm -->
-        <button id="btn-sound" class="px-3 py-1.5 rounded-full text-xs font-semibold border transition hover:opacity-80 flex items-center gap-1.5" style="background: var(--surface); border-color: var(--line); color: var(--ink)">
-          <span id="sound-icon">🔇</span> <span id="sound-text">Alarm Off</span>
-        </button>
-        <div class="flex items-center gap-2 text-sm" style="color: var(--muted)" role="status" aria-live="polite">
-          <span id="live-dot" class="live-dot"></span>
-          <span id="live-text">Menunggu data</span>
-        </div>
-      </div>
-    </header>
-
-    <!-- Banner Status Utama -->
-    <section class="hero p-6 sm:p-8 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-      <div>
-        <p class="text-sm font-medium mb-2" style="color: var(--muted)">Status saat ini</p>
-        <div id="status-badge" class="w-fit px-4 py-2 rounded-full text-sm font-bold bg-slate-800 text-slate-300">
-          Menghubungkan...
-        </div>
-      </div>
-      <p id="status-hint" class="display text-xl sm:text-2xl font-bold sm:max-w-md sm:text-right leading-snug">
-        Sedang mengambil data dari sensor.
-      </p>
-    </section>
-
-    <!-- Grid 3 Kartu Utama (Suhu, Kelembaban, Gauge Asap) -->
-    <main class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 mb-6">
-      <!-- Suhu -->
-      <div class="card p-6 flex flex-col justify-between">
-        <p class="text-sm font-medium mb-2" style="color: var(--muted)">Suhu Udara</p>
-        <div class="flex items-baseline gap-2 mb-5">
-          <span id="val-suhu" class="display text-6xl font-extrabold">--</span>
-          <span class="text-xl" style="color: var(--muted)">°C</span>
-        </div>
-        <div>
-          <div class="track"><div id="bar-suhu" class="fill"></div></div>
-          <div class="flex justify-between text-xs mt-2" style="color: var(--muted)"><span>0°C</span><span>50°C</span></div>
-        </div>
-      </div>
-
-      <!-- Kelembaban -->
-      <div class="card p-6 flex flex-col justify-between">
-        <p class="text-sm font-medium mb-2" style="color: var(--muted)">Kelembaban</p>
-        <div class="flex items-baseline gap-2 mb-5">
-          <span id="val-lembab" class="display text-6xl font-extrabold">--</span>
-          <span class="text-xl" style="color: var(--muted)">%</span>
-        </div>
-        <div>
-          <div class="track"><div id="bar-lembab" class="fill"></div></div>
-          <div class="flex justify-between text-xs mt-2" style="color: var(--muted)"><span>0%</span><span>100%</span></div>
-        </div>
-      </div>
-
-      <!-- Gauge Kadar Asap / Gas -->
-      <div class="card p-6 flex flex-col items-center justify-between">
-        <p class="text-sm font-medium w-full text-left" style="color: var(--muted)">Kadar Asap / Gas</p>
-        <div class="relative w-48 h-28 flex items-end justify-center mt-1">
-          <svg viewBox="0 0 200 110" class="w-full h-full overflow-visible">
-            <!-- Busur Hijau (0-40%) -->
-            <path d="M 20 100 A 80 80 0 0 1 75 24" fill="none" stroke="#16a34a" stroke-width="14" stroke-linecap="round" opacity="0.25"/>
-            <!-- Busur Kuning (40-70%) -->
-            <path d="M 75 24 A 80 80 0 0 1 147 36" fill="none" stroke="#d97706" stroke-width="14" stroke-linecap="round" opacity="0.25"/>
-            <!-- Busur Merah (70-100%) -->
-            <path d="M 147 36 A 80 80 0 0 1 180 100" fill="none" stroke="#dc2626" stroke-width="14" stroke-linecap="round" opacity="0.25"/>
-            <!-- Jarum -->
-            <g id="gauge-needle" style="transform: rotate(-90deg);">
-              <line x1="100" y1="100" x2="100" y2="30" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>
-              <circle cx="100" cy="100" r="7" fill="var(--ink)"/>
-            </g>
-          </svg>
-        </div>
-        <div class="flex items-baseline gap-1 mt-1">
-          <span id="val-asap" class="display text-4xl font-extrabold">--</span>
-          <span class="text-base" style="color: var(--muted)">%</span>
-        </div>
-      </div>
-    </main>
-
-    <!-- 3 Kartu Rekomendasi Konteks Bali -->
-    <section class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-      <div class="card p-4 flex items-start gap-3">
-        <span id="rec-icon-1" class="text-2xl">🌿</span>
-        <div>
-          <p class="text-xs font-bold uppercase tracking-wider" style="color: var(--muted)">Aktivitas Luar</p>
-          <p id="rec-text-1" class="text-sm font-medium mt-0.5">Menunggu data sensor...</p>
-        </div>
-      </div>
-      <div class="card p-4 flex items-start gap-3">
-        <span id="rec-icon-2" class="text-2xl">😷</span>
-        <div>
-          <p class="text-xs font-bold uppercase tracking-wider" style="color: var(--muted)">Penggunaan Masker</p>
-          <p id="rec-text-2" class="text-sm font-medium mt-0.5">Menunggu data sensor...</p>
-        </div>
-      </div>
-      <div class="card p-4 flex items-start gap-3">
-        <span id="rec-icon-3" class="text-2xl">🪟</span>
-        <div>
-          <p class="text-xs font-bold uppercase tracking-wider" style="color: var(--muted)">Ventilasi Rumah</p>
-          <p id="rec-text-3" class="text-sm font-medium mt-0.5">Menunggu data sensor...</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Grafik Live & Twin OLED -->
-    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-      <!-- Grafik Garis Real-Time (Chart.js) -->
-      <div class="card p-6 lg:col-span-2">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="display font-bold text-lg">Tren Real-Time (15 Pembacaan Terakhir)</h2>
-          <span class="text-xs px-2 py-1 rounded-md" style="background: var(--bg); color: var(--muted)">Suhu & Asap</span>
-        </div>
-        <div class="relative h-52 w-full">
-          <canvas id="liveChart"></canvas>
-        </div>
-      </div>
-
-      <!-- Twin OLED SSD1306 Preview -->
-      <div class="card p-6 flex flex-col justify-between">
-        <div>
-          <h2 class="display font-bold text-lg mb-1">Twin OLED (SSD1306)</h2>
-          <p class="text-xs mb-4" style="color: var(--muted)">Cerminan langsung layar alat di Wokwi</p>
-        </div>
-        <div class="bg-[#05080f] border-4 border-slate-800 rounded-xl p-4 shadow-inner">
-          <div class="mono text-[#38bdf8] text-xs sm:text-sm leading-relaxed tracking-wide">
-            <div class="text-[#fde047] border-b border-sky-900/60 pb-1 mb-2 text-center font-bold">== MONITOR UDARA ==</div>
-            <div>Suhu   : <span id="oled-suhu">--</span> C</div>
-            <div>Lembab : <span id="oled-lembab">--</span> %</div>
-            <div>Asap   : <span id="oled-asap">--</span> %</div>
-            <div class="mt-1">Status : <span id="oled-status" class="font-bold">---</span></div>
-          </div>
-        </div>
-        <p class="text-[11px] mt-3 text-center" style="color: var(--muted)">Sinkron via Firebase Realtime DB</p>
-      </div>
-    </section>
-
-    <!-- Info Bar -->
-    <div class="card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs sm:text-sm" style="color: var(--muted)">
-      <span>Sumber: Simulasi ESP32 (Wokwi) → Firebase</span>
-      <span>Update terakhir: <strong id="last-update" style="color: var(--ink)">--:--:--</strong></span>
+<header class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+  <div>
+    <h1 class="display text-3xl sm:text-4xl font-extrabold" style="color:var(--accent)">AirGuard Bali</h1>
+    <p class="text-sm sm:text-base mt-1" style="color:var(--muted)">Monitoring Kualitas Udara 3D & Suhu Area Upacara / TPA</p>
+  </div>
+  <div class="flex items-center gap-3">
+    <button id="btn-sound" class="px-3 py-1.5 rounded-full text-xs font-semibold border hover:opacity-80 flex items-center gap-1.5" style="background:var(--surface);border-color:var(--line)">
+      <span id="sound-icon">🔇</span> <span id="sound-text">Alarm Off</span>
+    </button>
+    <div class="flex items-center gap-2 text-sm" style="color:var(--muted)" role="status" aria-live="polite">
+      <span id="live-dot" class="live-dot"></span><span id="live-text">Menunggu data</span>
     </div>
   </div>
+</header>
 
-  <footer class="text-center text-xs mt-10" style="color: var(--muted)">
-    Proyek IoT Semester 1 • AirGuard Bali
-  </footer>
+<!-- 3D: kontrol melayang di atas kanvas -->
+<section class="card p-2 sm:p-3 mb-6">
+  <div id="scene-container" class="w-full h-80 sm:h-[460px] rounded-2xl overflow-hidden relative" style="background:#bae6fd">
+    <div id="scene-badge" class="glass absolute top-3 left-3 z-10 px-3 py-1.5 rounded-full text-xs font-bold" style="color:var(--ink)">Mode: Setra / Krematorium</div>
+    <div class="glass absolute top-3 right-3 z-10 flex gap-1 p-1 rounded-full">
+      <button id="btn-mode-setra" class="seg on">Setra / Krematorium</button>
+      <button id="btn-mode-tpa" class="seg">Area TPA</button>
+    </div>
+    <p class="glass absolute bottom-3 left-3 z-10 px-3 py-1 rounded-full text-[11px]" style="color:var(--muted)">Geser untuk memutar • Scroll untuk zoom</p>
+  </div>
+</section>
 
-  <script>
-    const FIREBASE_URL = "https://tugas-iot-ict-default-rtdb.asia-southeast1.firebasedatabase.app/monitoring.json";
+<section class="hero p-6 sm:p-8 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+  <div>
+    <p class="text-sm font-medium mb-2" style="color:var(--muted)">Status saat ini</p>
+    <div id="status-badge" class="w-fit px-4 py-2 rounded-full text-sm font-bold bg-slate-800 text-slate-300">Menghubungkan...</div>
+  </div>
+  <p id="status-hint" class="display text-xl sm:text-2xl font-bold sm:max-w-md sm:text-right leading-snug">Sedang mengambil data dari sensor.</p>
+</section>
 
-    // --- Pengaturan Alarm Suara (Web Audio API) ---
-    let soundEnabled = false;
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+<main class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 mb-6">
+  <div class="card p-6 flex flex-col justify-between">
+    <p class="text-sm font-medium mb-2" style="color:var(--muted)">Suhu Udara</p>
+    <div class="flex items-baseline gap-2 mb-5"><span id="val-suhu" class="display text-6xl font-extrabold">--</span><span class="text-xl" style="color:var(--muted)">°C</span></div>
+    <div><div class="track"><div id="bar-suhu" class="fill"></div></div><div class="flex justify-between text-xs mt-2" style="color:var(--muted)"><span>0°C</span><span>50°C</span></div></div>
+  </div>
+  <div class="card p-6 flex flex-col justify-between">
+    <p class="text-sm font-medium mb-2" style="color:var(--muted)">Kelembaban</p>
+    <div class="flex items-baseline gap-2 mb-5"><span id="val-lembab" class="display text-6xl font-extrabold">--</span><span class="text-xl" style="color:var(--muted)">%</span></div>
+    <div><div class="track"><div id="bar-lembab" class="fill"></div></div><div class="flex justify-between text-xs mt-2" style="color:var(--muted)"><span>0%</span><span>100%</span></div></div>
+  </div>
+  <div class="card p-6 flex flex-col items-center justify-between">
+    <p class="text-sm font-medium w-full text-left" style="color:var(--muted)">Kadar Asap / Gas</p>
+    <div class="relative w-48 h-28 flex items-end justify-center mt-1">
+      <svg viewBox="0 0 200 110" class="w-full h-full overflow-visible">
+        <path d="M 20 100 A 80 80 0 0 1 75 24" fill="none" stroke="#16a34a" stroke-width="14" stroke-linecap="round" opacity="0.25"/>
+        <path d="M 75 24 A 80 80 0 0 1 147 36" fill="none" stroke="#d97706" stroke-width="14" stroke-linecap="round" opacity="0.25"/>
+        <path d="M 147 36 A 80 80 0 0 1 180 100" fill="none" stroke="#dc2626" stroke-width="14" stroke-linecap="round" opacity="0.25"/>
+        <g id="gauge-needle" style="transform:rotate(-90deg)"><line x1="100" y1="100" x2="100" y2="30" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/><circle cx="100" cy="100" r="7" fill="var(--ink)"/></g>
+      </svg>
+    </div>
+    <div class="flex items-baseline gap-1 mt-1"><span id="val-asap" class="display text-4xl font-extrabold">--</span><span class="text-base" style="color:var(--muted)">%</span></div>
+  </div>
+</main>
 
-    document.getElementById("btn-sound").addEventListener("click", () => {
-      soundEnabled = !soundEnabled;
-      document.getElementById("sound-icon").textContent = soundEnabled ? "🔊" : "🔇";
-      document.getElementById("sound-text").textContent = soundEnabled ? "Alarm On" : "Alarm Off";
-      if (soundEnabled && audioCtx.state === "suspended") audioCtx.resume();
-    });
+<section class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+  <div class="card p-4 flex items-start gap-3"><span id="rec-icon-1" class="text-2xl">🌿</span><div><p class="text-xs font-semibold" style="color:var(--muted)">Aktivitas luar</p><p id="rec-text-1" class="text-sm font-medium mt-0.5">Menunggu data sensor...</p></div></div>
+  <div class="card p-4 flex items-start gap-3"><span id="rec-icon-2" class="text-2xl">😷</span><div><p class="text-xs font-semibold" style="color:var(--muted)">Penggunaan masker</p><p id="rec-text-2" class="text-sm font-medium mt-0.5">Menunggu data sensor...</p></div></div>
+  <div class="card p-4 flex items-start gap-3"><span id="rec-icon-3" class="text-2xl">🪟</span><div><p class="text-xs font-semibold" style="color:var(--muted)">Ventilasi rumah</p><p id="rec-text-3" class="text-sm font-medium mt-0.5">Menunggu data sensor...</p></div></div>
+</section>
 
-    function playBeep() {
-      if (!soundEnabled) return;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = 880;
-      gain.gain.value = 0.08;
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      setTimeout(() => osc.stop(), 180);
+<section class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+  <div class="card p-6 lg:col-span-2">
+    <div class="flex items-center justify-between mb-4"><h2 class="display font-bold text-lg">Tren Real-Time (15 Pembacaan Terakhir)</h2><span class="text-xs px-2 py-1 rounded-md" style="background:var(--bg);color:var(--muted)">Suhu & Asap</span></div>
+    <div class="relative h-52 w-full"><canvas id="liveChart"></canvas></div>
+  </div>
+  <div class="card p-6 flex flex-col justify-between">
+    <div><h2 class="display font-bold text-lg mb-1">Twin OLED (SSD1306)</h2><p class="text-xs mb-4" style="color:var(--muted)">Cerminan langsung layar alat di Wokwi</p></div>
+    <div class="bg-[#05080f] border-4 border-slate-800 rounded-xl p-4 shadow-inner">
+      <div class="mono text-[#38bdf8] text-xs sm:text-sm leading-relaxed tracking-wide">
+        <div class="text-[#fde047] border-b border-sky-900/60 pb-1 mb-2 text-center font-bold">== MONITOR UDARA ==</div>
+        <div>Suhu   : <span id="oled-suhu">--</span> C</div>
+        <div>Lembab : <span id="oled-lembab">--</span> %</div>
+        <div>Asap   : <span id="oled-asap">--</span> %</div>
+        <div class="mt-1">Status : <span id="oled-status" class="font-bold">---</span></div>
+      </div>
+    </div>
+    <p class="text-[11px] mt-3 text-center" style="color:var(--muted)">Sinkron via Firebase Realtime DB</p>
+  </div>
+</section>
+
+<div class="card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs sm:text-sm" style="color:var(--muted)">
+  <span>Sumber: Simulasi ESP32 (Wokwi) → Firebase</span>
+  <span>Update terakhir: <strong id="last-update" style="color:var(--ink)">--:--:--</strong></span>
+</div>
+</div>
+<footer class="text-center text-xs mt-10" style="color:var(--muted)">Proyek IoT Semester 1 • AirGuard Bali</footer>
+
+<script>
+const FIREBASE_URL = "https://tugas-iot-ict-default-rtdb.asia-southeast1.firebasedatabase.app/monitoring.json";
+
+// ===== 1. DUNIA 3D =====
+const container = document.getElementById("scene-container");
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.1, 100);
+camera.position.set(11, 7, 12);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(container.clientWidth, container.clientHeight);
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+Object.assign(controls, { enableDamping: true, maxPolarAngle: Math.PI / 2.1, minDistance: 5, maxDistance: 26, autoRotate: true, autoRotateSpeed: 0.7, target: new THREE.Vector3(0, 1.2, 0) });
+let idleTimer;
+controls.addEventListener("start", () => { controls.autoRotate = false; clearTimeout(idleTimer); });
+controls.addEventListener("end", () => { idleTimer = setTimeout(() => controls.autoRotate = true, 4000); });
+
+// Langit gradien
+function setSky(top, bottom) {
+  const c = document.createElement("canvas"); c.width = 2; c.height = 256;
+  const g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, top); gr.addColorStop(1, bottom); g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; scene.background = t;
+  scene.fog = new THREE.Fog(new THREE.Color(bottom), 20, 48);
+}
+setSky("#6ab7f5", "#dff1fd");
+
+// Cahaya
+const hemi = new THREE.HemisphereLight(0xdff1ff, 0x5b7a3a, 0.7); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1d6, 1.0);
+sun.position.set(9, 16, 7); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 45 });
+sun.shadow.bias = -0.0005; scene.add(sun);
+
+// Helper
+const M = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.9 }, o));
+function mk(geo, mat, x = 0, y = 0, z = 0, parent) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  if (parent) parent.add(m); return m;
+}
+const mats = { stone: M(0x8a847c), brick: M(0xa8481f), dark: M(0x3a3632), wood: M(0x5c3a21), leaf: M(0x2f8a3e), leaf2: M(0x4aa04a), gold: M(0xd9a441, { roughness: .5, metalness: .3 }), thatch: M(0x3b332b) };
+
+// Pulau
+const groundMat = M(0x5a9a2f);
+const island = new THREE.Group(); scene.add(island);
+mk(new THREE.CylinderGeometry(11, 11, 0.5, 48), groundMat, 0, -0.25, 0, island);
+mk(new THREE.CylinderGeometry(11.2, 9.6, 1.6, 48), M(0x6b4a2f), 0, -1.3, 0, island);
+
+const setra = new THREE.Group(), tpa = new THREE.Group();
+scene.add(setra, tpa); tpa.visible = false;
+
+// Pohon
+function palm(x, z, s = 1) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 6; i++) mk(new THREE.CylinderGeometry(.13 * s, .17 * s, .75 * s, 6), mats.wood, i * .07 * s, (.37 + i * .72) * s, 0, g).rotation.z = -i * .04;
+  const top = 4.4 * s;
+  for (let i = 0; i < 8; i++) {
+    const f = mk(new THREE.BoxGeometry(1.9 * s, .04, .42 * s), mats.leaf2, 0, top, 0, g);
+    f.geometry.translate(.95 * s, 0, 0); f.rotation.set(0, i * Math.PI / 4, -.5);
+  }
+  g.position.set(x, 0, z); return g;
+}
+function kamboja(x, z, s = 1) {
+  const g = new THREE.Group();
+  mk(new THREE.CylinderGeometry(.14 * s, .24 * s, 1.5 * s, 7), mats.wood, 0, .75 * s, 0, g);
+  [[0, 2.1, 0, 1.1], [.6, 1.9, .3, .8], [-.5, 2.0, -.3, .8]].forEach(([a, b, c, r]) => mk(new THREE.DodecahedronGeometry(r * s, 0), mats.leaf, a * s, b * s, c * s, g));
+  const fl = M(0xfff7ec, { roughness: .6 });
+  for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28, h = 1.6 + Math.random() * 1.2; mk(new THREE.SphereGeometry(.09 * s, 6, 6), fl, Math.cos(a) * .95 * s, h * s, Math.sin(a) * .95 * s, g); }
+  g.position.set(x, 0, z); return g;
+}
+function penjor(x, z) {
+  const g = new THREE.Group();
+  const p = mk(new THREE.CylinderGeometry(.04, .06, 5, 6), M(0xd8b24a), 0, 2.5, 0, g); p.rotation.z = -.22;
+  mk(new THREE.ConeGeometry(.3, 1.1, 6), M(0xe6c85a), -1.05, 4.9, 0, g).rotation.z = 3;
+  g.position.set(x, 0, z); return g;
+}
+
+// ---- SETRA / KREMATORIUM ----
+mk(new THREE.BoxGeometry(7.2, .16, 7.2), mats.stone, -.5, .08, 0, setra);
+// Candi bentar: dua sisi bertingkat
+[-1, 1].forEach(d => {
+  const g = new THREE.Group();
+  for (let i = 0; i < 7; i++) {
+    const w = 1.2 - i * .1;
+    mk(new THREE.BoxGeometry(w, .42, .9 - i * .06), i % 2 ? mats.stone : mats.brick, i * .05 * d, .21 + i * .42, 0, g);
+  }
+  mk(new THREE.BoxGeometry(.5, .3, .5), mats.stone, .3 * d, 3.25, 0, g);
+  g.position.set(-.5 + d * 1.1, .1, 3.3); setra.add(g);
+});
+// Tangga
+for (let i = 0; i < 3; i++) mk(new THREE.BoxGeometry(2 - i * .1, .14, .45), mats.stone, -.5, .17 + i * .12 - .1, 2.6 - i * .35, setra).position.y = .13 + i * .1;
+// Meru bertingkat (tempat kremasi)
+const meru = new THREE.Group(); meru.position.set(-.8, 0, -.8); setra.add(meru);
+mk(new THREE.BoxGeometry(2.8, .6, 2.4), mats.stone, 0, .4, 0, meru);
+mk(new THREE.BoxGeometry(2.3, .25, 2), mats.brick, 0, .83, 0, meru);
+[[-1, -.85], [1, -.85], [-1, .85], [1, .85]].forEach(([x, z]) => mk(new THREE.BoxGeometry(.2, 1.7, .2), mats.wood, x, 1.8, z, meru));
+for (let i = 0; i < 3; i++) {
+  const r = 2.1 - i * .55;
+  mk(new THREE.ConeGeometry(r, .75, 4), mats.thatch, 0, 2.95 + i * .85, 0, meru).rotation.y = Math.PI / 4;
+  if (i < 2) mk(new THREE.BoxGeometry(.14, .5, .14), mats.wood, 0, 2.75 + i * .85, 0, meru);
+}
+mk(new THREE.ConeGeometry(.12, .5, 6), mats.gold, 0, 5.75, 0, meru);
+// Canang & penjor & pohon
+[[-.4, 2.2, 0xf59e0b], [.3, 2.3, 0xec4899], [-1.3, 2.1, 0xf8fafc], [-2.2, 1.6, 0xf59e0b]].forEach(([x, z, c]) => mk(new THREE.BoxGeometry(.22, .08, .22), M(c), x, .2, z, setra));
+setra.add(penjor(-3.4, 3.1), penjor(2.5, 3.1));
+setra.add(kamboja(-5.2, -2.5, 1.2), kamboja(-4.5, 3, .9), palm(4.6, -4, 1.1), palm(-6.5, .5, .95), palm(6.2, 2, .9));
+
+// ---- TPA ----
+function mound(x, z, r, h, c) {
+  const geo = new THREE.IcosahedronGeometry(r, 1), p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const k = 1 + (Math.random() - .5) * .35; p.setXYZ(i, p.getX(i) * k, Math.max(p.getY(i), -.2) * (h / r) * k, p.getZ(i) * k); }
+  geo.computeVertexNormals();
+  const m = mk(geo, M(c, { flatShading: true, roughness: 1 }), x, 0, z, tpa);
+  const cols = [0x2563eb, 0xf8fafc, 0xdc2626, 0x16a34a, 0xeab308, 0x0ea5e9];
+  for (let i = 0; i < 18; i++) {
+    const a = Math.random() * 6.28, d = Math.random() * r * .8, y = h * (1 - d / r) * .85;
+    const b = mk(new THREE.BoxGeometry(.2 + Math.random() * .25, .12, .2 + Math.random() * .2), M(cols[i % 6]), x + Math.cos(a) * d, y, z + Math.sin(a) * d, tpa);
+    b.rotation.set(Math.random(), Math.random() * 6, Math.random());
+  }
+}
+mound(-1.5, -1.2, 3.1, 2.8, 0x6b6560); mound(-4, .8, 2, 1.7, 0x756b5f); mound(.8, -2.8, 2.2, 2, 0x58524c); mound(-1, 1.8, 1.5, 1.1, 0x6a6a4c);
+// Pagar
+mk(new THREE.TorusGeometry(9.2, .035, 6, 80), M(0x475569), 0, .9, 0, tpa).rotation.x = Math.PI / 2;
+for (let i = 0; i < 28; i++) { const a = i / 28 * 6.283; mk(new THREE.BoxGeometry(.1, 1.1, .1), M(0x475569), Math.cos(a) * 9.2, .55, Math.sin(a) * 9.2, tpa); }
+// Truk sampah
+const truck = new THREE.Group();
+mk(new THREE.BoxGeometry(1.2, 1, 1.2), M(0xf59e0b), 1.3, .95, 0, truck);
+mk(new THREE.BoxGeometry(2.6, .9, 1.3), M(0x2563eb), -.5, 1.2, 0, truck);
+[[-1.3, .6], [-1.3, -.6], [1.3, .6], [1.3, -.6]].forEach(([x, z]) => mk(new THREE.CylinderGeometry(.35, .35, .25, 14), mats.dark, x, .35, z, truck).rotation.x = Math.PI / 2);
+truck.position.set(3.6, 0, 2.6); truck.rotation.y = -.5; tpa.add(truck);
+// Ekskavator
+const ex = new THREE.Group(), yel = M(0xeab308);
+mk(new THREE.BoxGeometry(1.7, .35, 1), mats.dark, 0, .2, 0, ex);
+mk(new THREE.BoxGeometry(1.1, .7, .9), yel, 0, .75, 0, ex);
+mk(new THREE.BoxGeometry(.55, .6, .65), M(0x334155), .25, 1.4, 0, ex);
+mk(new THREE.BoxGeometry(1.7, .15, .15), yel, -1.1, 1.3, 0, ex).rotation.z = .5;
+ex.position.set(3.4, 0, -2.2); ex.rotation.y = .4; tpa.add(ex);
+tpa.add(palm(-6, -4.5, .9));
+
+// ---- Tiang sensor ----
+const pole = new THREE.Group();
+mk(new THREE.CylinderGeometry(.08, .1, 3.2, 8), M(0xe2e8f0, { metalness: .4, roughness: .4 }), 0, 1.6, 0, pole);
+mk(new THREE.BoxGeometry(.6, .7, .4), M(0x1e293b), 0, 2.6, 0, pole);
+const beaconMat = M(0x16a34a, { emissive: 0x16a34a, emissiveIntensity: .8 });
+mk(new THREE.SphereGeometry(.22, 16, 16), beaconMat, 0, 3.25, 0, pole);
+const beaconLight = new THREE.PointLight(0x16a34a, 1.2, 8); beaconLight.position.y = 3.4; pole.add(beaconLight);
+pole.position.set(3.4, 0, .6); scene.add(pole);
+
+// Awan
+const clouds = [];
+for (let i = 0; i < 6; i++) {
+  const g = new THREE.Group(), cm = M(0xffffff, { transparent: true, opacity: .85, roughness: 1 });
+  for (let j = 0; j < 4; j++) mk(new THREE.SphereGeometry(.9 + Math.random() * .7, 10, 8), cm, j * 1.1, Math.random() * .3, Math.random() * .6, g).castShadow = false;
+  g.position.set(-22 + i * 9, 9 + Math.random() * 3, -8 + Math.random() * 14); scene.add(g); clouds.push(g);
+}
+
+// Partikel asap & api (sprite lembut)
+function blob(inner, outer) {
+  const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), r = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+  r.addColorStop(0, inner); r.addColorStop(1, outer); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+}
+const smokeTex = blob("rgba(255,255,255,.9)", "rgba(255,255,255,0)"), fireTex = blob("rgba(255,200,80,1)", "rgba(255,80,0,0)");
+let emitter = new THREE.Vector3(-.8, 1, -.8);
+function resetP(p, up) {
+  p.position.set(emitter.x + (Math.random() - .5) * 1.2, emitter.y + Math.random() * .5, emitter.z + (Math.random() - .5) * 1.2);
+  p.scale.setScalar(up ? .5 + Math.random() * .4 : .9 + Math.random() * .6);
+}
+const smoke = [], fire = [];
+for (let i = 0; i < 40; i++) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0, depthWrite: false, color: 0x94a3b8 }));
+  resetP(s, false); s.position.y += Math.random() * 5; scene.add(s); smoke.push({ m: s, v: .015 + Math.random() * .025 });
+}
+for (let i = 0; i < 16; i++) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fireTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  resetP(s, true); scene.add(s); fire.push({ m: s, v: .03 + Math.random() * .04 });
+}
+const fireLight = new THREE.PointLight(0xff6a1a, 0, 9); scene.add(fireLight);
+
+let currentStatus = "AMAN", lastKey = "";
+const btnSetra = document.getElementById("btn-mode-setra"), btnTpa = document.getElementById("btn-mode-tpa"), sceneBadge = document.getElementById("scene-badge");
+function setMode(m) {
+  const s = m === "setra"; setra.visible = s; tpa.visible = !s;
+  groundMat.color.setHex(s ? 0x5a9a2f : 0x7a7468);
+  emitter.set(s ? -.8 : -1.5, s ? 1 : 1.8, s ? -.8 : -1.2);
+  sceneBadge.textContent = s ? "Mode: Setra / Krematorium" : "Mode: Area TPA";
+  btnSetra.className = "seg" + (s ? " on" : ""); btnTpa.className = "seg" + (s ? "" : " on");
+}
+btnSetra.onclick = () => setMode("setra"); btnTpa.onclick = () => setMode("tpa");
+
+function update3DEnvironment(status) {
+  currentStatus = status;
+  const k = status.includes("BAHAYA") ? "b" : status.includes("WASPADA") ? "w" : "a";
+  if (k === lastKey) return; lastKey = k;
+  const S = { b: ["#2a0a0a", "#8a2a1f", 0xef4444, .35, .4], w: ["#f2b85a", "#fdecc0", 0xf59e0b, .75, .8], a: ["#6ab7f5", "#dff1fd", 0x16a34a, 1, .7] }[k];
+  setSky(S[0], S[1]); sun.intensity = S[3]; hemi.intensity = S[4];
+  beaconMat.color.setHex(S[2]); beaconMat.emissive.setHex(S[2]); beaconLight.color.setHex(S[2]);
+  scene.fog.near = k === "b" ? 8 : 20; scene.fog.far = k === "b" ? 26 : 48;
+}
+
+const clock = new THREE.Clock();
+(function animate3D() {
+  requestAnimationFrame(animate3D);
+  const t = clock.getElapsedTime(), bahaya = currentStatus.includes("BAHAYA"), waspada = currentStatus.includes("WASPADA");
+  beaconMat.emissiveIntensity = bahaya ? (Math.sin(t * 10) > 0 ? 1.6 : .2) : .8;
+  beaconLight.intensity = bahaya ? beaconMat.emissiveIntensity * 1.5 : 1;
+  const so = bahaya ? .7 : waspada ? .4 : .1;
+  smoke.forEach(i => {
+    const p = i.m; p.position.y += i.v * (bahaya ? 1.8 : 1); p.position.x += .006; p.scale.addScalar(.008);
+    p.material.opacity = so * Math.max(0, 1 - (p.position.y - emitter.y) / 5.5);
+    p.material.color.setHex(bahaya ? 0x2b3340 : 0x9aa7b5);
+    if (p.position.y > emitter.y + 5.8) resetP(p, false);
+  });
+  fire.forEach(i => {
+    const p = i.m; p.position.y += i.v; p.scale.multiplyScalar(.99);
+    p.material.opacity = bahaya ? Math.max(0, 1 - (p.position.y - emitter.y) / 2.8) : 0;
+    if (p.position.y > emitter.y + 3) resetP(p, true);
+  });
+  fireLight.position.copy(emitter); fireLight.intensity = bahaya ? 2 + Math.sin(t * 18) * .8 : 0;
+  clouds.forEach(c => { c.position.x += .006; if (c.position.x > 26) c.position.x = -26; });
+  controls.update(); renderer.render(scene, camera);
+})();
+addEventListener("resize", () => {
+  if (!container.clientWidth) return;
+  camera.aspect = container.clientWidth / container.clientHeight; camera.updateProjectionMatrix();
+  renderer.setSize(container.clientWidth, container.clientHeight);
+});
+
+// ===== 2. ALARM =====
+let soundEnabled = false;
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+document.getElementById("btn-sound").addEventListener("click", () => {
+  soundEnabled = !soundEnabled;
+  document.getElementById("sound-icon").textContent = soundEnabled ? "🔊" : "🔇";
+  document.getElementById("sound-text").textContent = soundEnabled ? "Alarm On" : "Alarm Off";
+  if (soundEnabled && audioCtx.state === "suspended") audioCtx.resume();
+});
+function playBeep() {
+  if (!soundEnabled) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = "sine"; o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(audioCtx.destination);
+  o.start(); setTimeout(() => o.stop(), 180);
+}
+
+// ===== 3. GRAFIK =====
+const liveChart = new Chart(document.getElementById("liveChart").getContext("2d"), {
+  type: "line",
+  data: { labels: [], datasets: [
+    { label: "Asap (%)", data: [], borderColor: "#dc2626", backgroundColor: "rgba(220,38,38,.1)", tension: .35, fill: true, borderWidth: 2 },
+    { label: "Suhu (°C)", data: [], borderColor: "#0f766e", backgroundColor: "transparent", tension: .35, borderWidth: 2 }
+  ] },
+  options: { responsive: true, maintainAspectRatio: false, animation: { duration: 400 }, scales: { y: { beginAtZero: true, max: 100 } } }
+});
+function updateChart(label, asap, suhu) {
+  const d = liveChart.data; d.labels.push(label); d.datasets[0].data.push(asap); d.datasets[1].data.push(suhu);
+  if (d.labels.length > 15) { d.labels.shift(); d.datasets.forEach(s => s.data.shift()); }
+  liveChart.update();
+}
+
+// ===== 4. UI & FIREBASE =====
+function setBar(id, v, max) { const p = Math.max(0, Math.min(100, Number(v) / max * 100)); document.getElementById(id).style.width = (isNaN(p) ? 0 : p) + "%"; }
+function setGauge(v) { const c = Math.max(0, Math.min(100, Number(v) || 0)); document.getElementById("gauge-needle").style.transform = `rotate(${-90 + c / 100 * 180}deg)`; }
+function setLive(on, text) { document.getElementById("live-dot").className = "live-dot" + (on ? " on" : ""); document.getElementById("live-text").textContent = text; }
+function animateValue(id, v) {
+  const el = document.getElementById(id);
+  if (el.textContent !== String(v)) { el.textContent = v; el.classList.remove("tick"); void el.offsetWidth; el.classList.add("tick"); }
+}
+function updateRecommendations(status) {
+  const R = status.includes("BAHAYA")
+    ? [["⛔", "Hindari aktivitas di luar ruangan."], ["😷", "Wajib pakai masker medis/KN95."], ["🚪", "Tutup rapat pintu dan jendela."]]
+    : status.includes("WASPADA")
+    ? [["⚠️", "Batasi olahraga/sembahyang outdoor lama."], ["😷", "Disarankan memakai masker di area asap."], ["🪟", "Kurangi bukaan jendela menghadap asap."]]
+    : [["🌿", "Aman untuk olahraga & aktivitas outdoor."], ["😊", "Tidak wajib masker di area terbuka."], ["🌬️", "Buka jendela untuk sirkulasi udara segar."]];
+  R.forEach((r, i) => { document.getElementById("rec-icon-" + (i + 1)).textContent = r[0]; document.getElementById("rec-text-" + (i + 1)).textContent = r[1]; });
+}
+
+async function ambilData() {
+  try {
+    const res = await fetch(FIREBASE_URL);
+    const data = await res.json();
+    if (!data) return;
+
+    const nowTime = new Date().toLocaleTimeString("id-ID");
+    animateValue("val-suhu", data.suhu);
+    animateValue("val-lembab", data.lembab);
+    animateValue("val-asap", data.asap);
+    document.getElementById("last-update").textContent = nowTime;
+
+    setBar("bar-suhu", data.suhu, 50);
+    setBar("bar-lembab", data.lembab, 100);
+    setGauge(data.asap);
+    updateChart(nowTime, Number(data.asap), Number(data.suhu));
+    update3DEnvironment(data.status);
+
+    document.getElementById("oled-suhu").textContent = Number(data.suhu).toFixed(1);
+    document.getElementById("oled-lembab").textContent = Number(data.lembab).toFixed(1);
+    document.getElementById("oled-asap").textContent = data.asap;
+    document.getElementById("oled-status").textContent = data.status;
+    setLive(true, "Terhubung, data langsung");
+
+    const badge = document.getElementById("status-badge"), hint = document.getElementById("status-hint");
+    badge.textContent = data.status;
+    updateRecommendations(data.status);
+
+    if (data.status.includes("BAHAYA")) {
+      badge.className = "w-fit px-4 py-2 rounded-full text-sm font-bold bg-red-600 text-white animate-pulse";
+      document.body.dataset.state = "bahaya";
+      hint.textContent = "Asap pekat terdeteksi! Jauhi area ini dan segera hubungi petugas.";
+      playBeep();
+    } else if (data.status.includes("WASPADA")) {
+      badge.className = "w-fit px-4 py-2 rounded-full text-sm font-bold bg-amber-500 text-slate-950";
+      document.body.dataset.state = "waspada";
+      hint.textContent = "Ada kenaikan kadar asap. Pantau terus kondisi sekitar.";
+    } else {
+      badge.className = "w-fit px-4 py-2 rounded-full text-sm font-bold bg-emerald-600 text-white";
+      document.body.dataset.state = "aman";
+      hint.textContent = "Kondisi udara normal dan aman untuk beraktivitas.";
     }
-
-    // --- Inisialisasi Grafik Live (Chart.js) ---
-    const ctx = document.getElementById("liveChart").getContext("2d");
-    const liveChart = new Chart(ctx, {
-      type: "line",
-      data: {
-        labels: [],
-        datasets: [
-          {
-            label: "Asap (%)",
-            data: [],
-            borderColor: "#dc2626",
-            backgroundColor: "rgba(220, 38, 38, 0.1)",
-            tension: 0.35,
-            fill: true,
-            borderWidth: 2
-          },
-          {
-            label: "Suhu (°C)",
-            data: [],
-            borderColor: "#0f766e",
-            backgroundColor: "transparent",
-            tension: 0.35,
-            borderWidth: 2
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: 400 },
-        scales: {
-          y: { beginAtZero: true, max: 100 }
-        }
-      }
-    });
-
-    function updateChart(label, asap, suhu) {
-      liveChart.data.labels.push(label);
-      liveChart.data.datasets[0].data.push(asap);
-      liveChart.data.datasets[1].data.push(suhu);
-      if (liveChart.data.labels.length > 15) {
-        liveChart.data.labels.shift();
-        liveChart.data.datasets[0].data.shift();
-        liveChart.data.datasets[1].data.shift();
-      }
-      liveChart.update();
-    }
-
-    // --- Helper UI ---
-    function setBar(id, value, max) {
-      const pct = Math.max(0, Math.min(100, (Number(value) / max) * 100));
-      document.getElementById(id).style.width = (isNaN(pct) ? 0 : pct) + "%";
-    }
-    function setGauge(value) {
-      const clamped = Math.max(0, Math.min(100, Number(value) || 0));
-      const deg = -90 + (clamped / 100) * 180;
-      document.getElementById("gauge-needle").style.transform = `rotate(${deg}deg)`;
-    }
-    function setLive(on, text) {
-      document.getElementById("live-dot").className = "live-dot" + (on ? " on" : "");
-      document.getElementById("live-text").textContent = text;
-    }
-    function animateValue(id, value) {
-      const el = document.getElementById(id);
-      if (el.textContent !== String(value)) {
-        el.textContent = value;
-        el.classList.remove("tick"); void el.offsetWidth; el.classList.add("tick");
-      }
-    }
-
-    function updateRecommendations(status) {
-      const t1 = document.getElementById("rec-text-1"), i1 = document.getElementById("rec-icon-1");
-      const t2 = document.getElementById("rec-text-2"), i2 = document.getElementById("rec-icon-2");
-      const t3 = document.getElementById("rec-text-3"), i3 = document.getElementById("rec-icon-3");
-
-      if (status.includes("BAHAYA")) {
-        i1.textContent = "⛔"; t1.textContent = "Hindari aktivitas di luar ruangan.";
-        i2.textContent = "😷"; t2.textContent = "Wajib pakai masker medis/KN95.";
-        i3.textContent = "🚪"; t3.textContent = "Tutup rapat pintu dan jendela.";
-      } else if (status.includes("WASPADA")) {
-        i1.textContent = "⚠️"; t1.textContent = "Batasi olahraga/sembahyang outdoor lama.";
-        i2.textContent = "😷"; t2.textContent = "Disarankan memakai masker di area asap.";
-        i3.textContent = "🪟"; t3.textContent = "Kurangi bukaan jendela menghadap asap.";
-      } else {
-        i1.textContent = "🌿"; t1.textContent = "Aman untuk olahraga & aktivitas outdoor.";
-        i2.textContent = "😊"; t2.textContent = "Tidak wajib masker di area terbuka.";
-        i3.textContent = "🌬️"; t3.textContent = "Buka jendela untuk sirkulasi udara segar.";
-      }
-    }
-
-    // --- Fetch Data Utama ---
-    async function ambilData() {
-      try {
-        const res = await fetch(FIREBASE_URL);
-        const data = await res.json();
-        if (!data) return;
-
-        const nowTime = new Date().toLocaleTimeString("id-ID");
-
-        // Update angka utama
-        animateValue("val-suhu", data.suhu);
-        animateValue("val-lembab", data.lembab);
-        animateValue("val-asap", data.asap);
-        document.getElementById("last-update").textContent = nowTime;
-
-        // Update bar, gauge, dan grafik
-        setBar("bar-suhu", data.suhu, 50);
-        setBar("bar-lembab", data.lembab, 100);
-        setGauge(data.asap);
-        updateChart(nowTime, Number(data.asap), Number(data.suhu));
-
-        // Update Twin OLED Preview
-        document.getElementById("oled-suhu").textContent = Number(data.suhu).toFixed(1);
-        document.getElementById("oled-lembab").textContent = Number(data.lembab).toFixed(1);
-        document.getElementById("oled-asap").textContent = data.asap;
-        document.getElementById("oled-status").textContent = data.status;
-
-        setLive(true, "Terhubung, data langsung");
-
-        const badge = document.getElementById("status-badge");
-        const hint = document.getElementById("status-hint");
-        badge.textContent = data.status;
-        updateRecommendations(data.status);
-
-        if (data.status.includes("BAHAYA")) {
-          badge.className = "w-fit px-4 py-2 rounded-full text-sm font-bold bg-red-600 text-white animate-pulse";
-          document.body.dataset.state = "bahaya";
-          hint.textContent = "Asap pekat terdeteksi! Jauhi area ini dan segera hubungi petugas.";
-          playBeep();
-        } else if (data.status.includes("WASPADA")) {
-          badge.className = "w-fit px-4 py-2 rounded-full text-sm font-bold bg-amber-500 text-slate-950";
-          document.body.dataset.state = "waspada";
-          hint.textContent = "Ada kenaikan kadar asap. Pantau terus kondisi sekitar.";
-        } else {
-          badge.className = "w-fit px-4 py-2 rounded-full text-sm font-bold bg-emerald-600 text-white";
-          document.body.dataset.state = "aman";
-          hint.textContent = "Kondisi udara normal dan aman untuk beraktivitas.";
-        }
-      } catch (err) {
-        console.error("Gagal ambil data Firebase:", err);
-        setLive(false, "Terputus, mencoba lagi...");
-      }
-    }
-
-    ambilData();
-    setInterval(ambilData, 2000);
-  </script>
+  } catch (err) {
+    console.error("Gagal ambil data Firebase:", err);
+    setLive(false, "Terputus, mencoba lagi...");
+  }
+}
+ambilData();
+setInterval(ambilData, 2000);
+</script>
 </body>
 </html>
